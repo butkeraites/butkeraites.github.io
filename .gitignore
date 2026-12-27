@@ -9,6 +9,8 @@
 !/src/**
 !/scripts/
 !/scripts/**
+!/test/
+!/test/*.test.mjs
 !/.github/
 !/.github/**
 

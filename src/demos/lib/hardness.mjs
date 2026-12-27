@@ -24,31 +24,46 @@
  *      non-zero whenever τ_J < 0, which is common because L carries −bHi. Drop
  *      it and the probability mass on t < 0 — the *satisfied* region — leaks
  *      into the integral and inflates η.
- *   2. Cost is Θ(2^K) per constraint. Past K ≈ 12 the alternating sum also
- *      starts cancelling catastrophically; no implementation is trustworthy
- *      beyond ~8 significant digits there, the Python reference included.
+ *   2. The alternating sum must NOT be evaluated in floating point. It divides
+ *      by the product of the widths, so when widths differ by orders of
+ *      magnitude every digit cancels. A solver returning 2e-17 where a weight
+ *      should be 0 was enough to turn η = 0.75 into 0.00.
  *
- * On that second point: compensated (Neumaier) summation was tried here and
- * did NOT help — measured 5.3e-11 → 8.2e-11 relative agreement at K = 15. The
- * dominant error is not accumulation order but `posPow` itself, which
- * amplifies the relative error of (t − τ) by a factor of K before anything is
- * summed. Compensation cannot recover digits that were never computed. The
- * simple loop is kept, and the test tolerances say what the formula actually
- * delivers rather than what one wishes it did.
+ * So the sum is exact. A double is an integer multiple of 2^-1074, which makes
+ * the sum exact integer arithmetic on BigInts, rounded once at the end. Cost is
+ * Θ(2^K) per constraint and the integers grow with K and with the spread of the
+ * widths: fine for the handful of terms the demos use (K ≤ 6), slow well before
+ * MAX_K.
  */
 
 const MAX_K = 20
 
-/** Factorials up to MAX_K + 1; beyond that the 2^K loop is the binding limit
- *  anyway, so exact integer factorials are enough. */
-const FACT = (() => {
-  const f = [1]
-  for (let i = 1; i <= MAX_K + 2; i++) f.push(f[i - 1] * i)
-  return f
-})()
-
+const posPow = (u, k) => (u > 0n ? u ** k : 0n)
 const clamp01 = v => (v < 0 ? 0 : v > 1 ? 1 : v)
-const posPow = (u, k) => (u > 0 ? u ** k : 0)
+
+const view = new DataView(new ArrayBuffer(8))
+
+/** A finite double as an exact integer count of 2^-1074. */
+function toFixed1074(x) {
+  view.setFloat64(0, x)
+  const bits = view.getBigUint64(0)
+  const exponent = (bits >> 52n) & 0x7ffn
+  let m = bits & 0xfffffffffffffn
+  if (exponent > 0n) m = (m | (1n << 52n)) << (exponent - 1n)
+  return bits >> 63n ? -m : m
+}
+
+const bitLength = n => (n === 0n ? 0 : n.toString(2).length)
+
+/** n / d as a double, for BigInts with n ≥ 0 and d > 0. */
+function quotient(n, d) {
+  if (n === 0n) return 0
+  const shift = bitLength(d) - bitLength(n) + 64
+  const q = shift >= 0 ? (n << BigInt(shift)) / d : n / (d << BigInt(-shift))
+  // Two steps: 2^-shift alone can underflow while the result does not.
+  const half = Math.trunc(shift / 2)
+  return Number(q) * 2 ** -half * 2 ** (half - shift)
+}
 
 /**
  * Turn one constraint's interval box and a fixed decision vector into the law
@@ -100,48 +115,71 @@ export function buildDistribution({ aLo, aHi, bLo, bHi }, x) {
 }
 
 /** The 2^K breakpoints of the piecewise polynomial, with inclusion–exclusion
- *  signs. Enumerated by bitmask so the subset sum is incremental. */
+ *  signs, as exact integers in a common unit of 2^(unit − 1074). Enumerated by
+ *  bitmask so the subset sum is incremental. */
 function knots(dist) {
-  const { l, r, K } = dist
-  const L = l.reduce((a, b) => a + b, 0)
-  const taus = new Float64Array(1 << K)
-  const signs = new Int8Array(1 << K)
-  taus[0] = L
-  signs[0] = 1
+  const { K } = dist
+  let l = dist.l.map(toFixed1074)
+  let r = dist.r.map(toFixed1074)
+
+  // Dropping the trailing zero bits shared by every term keeps the integers small.
+  const bits = [...l, ...r].reduce((a, v) => a | (v < 0n ? -v : v), 0n)
+  const unit = BigInt(bitLength(bits & -bits) - 1)
+  l = l.map(v => v >> unit)
+  r = r.map(v => v >> unit)
+
+  const taus = new Array(1 << K)
+  const signs = new Array(1 << K)
+  taus[0] = l.reduce((a, b) => a + b, 0n)
+  signs[0] = 1n
   for (let mask = 1; mask < (1 << K); mask++) {
     const low = mask & -mask                 // lowest set bit
     const idx = 31 - Math.clz32(low)
     taus[mask] = taus[mask ^ low] + r[idx]
     signs[mask] = -signs[mask ^ low]
   }
-  let R = 1
-  for (const w of r) R *= w
-  return { taus, signs, L, R }
+  let denominator = r.reduce((a, b) => a * b, 1n)
+  for (let i = 2; i <= K; i++) denominator *= BigInt(i)
+  return { taus, signs, unit, denominator }
+}
+
+/** t in the units of `knots`, plus the extra bits needed if t is finer. */
+function align(k, t) {
+  const fixed = toFixed1074(t)
+  const fine = fixed & ((1n << k.unit) - 1n)
+  const extra = fine === 0n ? 0n : k.unit
+  return { t: fixed >> (k.unit - extra), extra }
 }
 
 /** F_Z(t) — probability the violation is at most t. */
 export function cdf(dist, t) {
   if (dist.degenerate) return t >= dist.c ? 1 : 0
-  const { taus, signs, R } = dist._knots ?? (dist._knots = knots(dist))
-  const K = dist.K
-  let sum = 0
-  for (let mask = 0; mask < taus.length; mask++) {
-    sum += signs[mask] * posPow(t - taus[mask], K)
+  const k = dist._knots ?? (dist._knots = knots(dist))
+  const K = BigInt(dist.K)
+  const at = align(k, t)
+  let sum = 0n
+  for (let mask = 0; mask < k.taus.length; mask++) {
+    sum += k.signs[mask] * posPow(at.t - (k.taus[mask] << at.extra), K)
   }
-  // Accumulate the whole sum first, divide once, then clamp.
-  return clamp01(sum / (FACT[K] * R))
+  return quotient(sum, k.denominator << (at.extra * K))
 }
 
 /** ∫₀^T F_Z(t) dt, exactly. */
 export function integralF0T(dist, T) {
   if (dist.degenerate) return Math.max(0, T - Math.max(dist.c, 0))
-  const { taus, signs, R } = dist._knots ?? (dist._knots = knots(dist))
-  const K = dist.K
-  let sum = 0
-  for (let mask = 0; mask < taus.length; mask++) {
-    sum += signs[mask] * (posPow(T - taus[mask], K + 1) - posPow(-taus[mask], K + 1))
+  if (T <= 0) return 0
+  const k = dist._knots ?? (dist._knots = knots(dist))
+  const K = BigInt(dist.K)
+  const at = align(k, T)
+  let sum = 0n
+  for (let mask = 0; mask < k.taus.length; mask++) {
+    const tau = k.taus[mask] << at.extra
+    sum += k.signs[mask] * (posPow(at.t - tau, K + 1n) - posPow(-tau, K + 1n))
   }
-  return Math.max(0, sum / (FACT[K] * R * (K + 1)))
+  // The widths in the denominator are in the coarser unit of `knots`; the shift
+  // reconciles the two and returns the result to plain (not fixed-point) units.
+  const shift = at.extra * (K + 1n) + 1074n
+  return quotient(sum << k.unit, (k.denominator * (K + 1n)) << shift)
 }
 
 /** Per-constraint hardness, plus the pieces the demo displays. */

@@ -9,6 +9,8 @@
 !/src/**
 !/scripts/
 !/scripts/**
+!/test/
+!/test/hardness-precision.test.mjs
 !/.github/
 !/.github/**
 

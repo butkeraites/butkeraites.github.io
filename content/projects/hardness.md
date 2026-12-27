@@ -55,13 +55,13 @@ fraction of what the naive choice delivers — at identical spend.
 ## The part I am most attached to
 
 Part of the theory is **formalized in Agda and machine-checked** — 309 lines
-across seven modules, compiled under `--safe` with **zero postulates**. Nothing
-is assumed; everything stated is derived.
+across seven modules, compiled under `--safe` with **zero postulates**.
 
 Two lemmas are discharged: boundedness of η, and the complementarity half of
-Lemma 1. Both are proved against an abstract `RealsWithIntegral` interface, and
-the library ships a genuinely non-degenerate instance over ℚ — so the proofs
-say something, rather than holding vacuously on a one-point carrier.
+Lemma 1. Both are proved against an abstract `RealsWithIntegral` interface. The
+algebraic layer has a genuine instance over ℚ; the only complete instance so far
+is a one-point consistency model, so applying the theorems to real numbers is
+still open.
 
 **What is not yet mechanized: the analytic core.** The supremum and the integral
 are interface obligations, not theorems. Saying "the core theory is

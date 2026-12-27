@@ -6,7 +6,7 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { constraintHardness, hardness } from '../src/demos/lib/hardness.mjs'
+import { buildDistribution, cdf, constraintHardness, hardness, integralF0T } from '../src/demos/lib/hardness.mjs'
 
 const near = (got, want, tol, label = '') =>
   assert.ok(Math.abs(got - want) <= tol, `${label} got ${got}, expected ${want} ± ${tol}`)
@@ -39,4 +39,22 @@ test('two residues at once stay exact', () => {
   const c = ASSETS(0.105, IV)
   const x = [0.3, 0.3, 0.35, 0, 0, 0]
   near(hardness([c], [0.3, 0.3, 0.35, 1e-16, 3e-17, 0]).eta, hardness([c], x).eta, 1e-12)
+})
+
+test('non-finite input is rejected, not turned into a plausible number', () => {
+  const ok = { aLo: [0, 0], aHi: [1, 2], bLo: 1, bHi: 1 }
+  const rejects = (c, x = [1, 1]) =>
+    assert.throws(() => constraintHardness(c, x), { name: 'RangeError', message: /finite/ }, JSON.stringify([c, x], (k, v) => (Number.isFinite(v) || typeof v !== 'number' ? v : String(v))))
+  for (const bad of [NaN, Infinity, -Infinity]) {
+    rejects({ ...ok, aLo: [bad, 0] })
+    rejects({ ...ok, aHi: [bad, 2] })
+    rejects({ ...ok, bLo: bad })
+    rejects({ ...ok, bHi: bad })
+    rejects(ok, [bad, 1])
+    const d = buildDistribution(ok, [1, 1])
+    assert.throws(() => cdf(d, bad), { name: 'RangeError' }, `cdf at ${bad}`)
+    assert.throws(() => integralF0T(d, bad), { name: 'RangeError' }, `integral to ${bad}`)
+  }
+  // Finite inputs whose product overflows.
+  rejects({ ...ok, aHi: [1e200, 2] }, [1e200, 1])
 })

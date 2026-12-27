@@ -7,8 +7,9 @@
  * settles the argument.
  *
  * Everything here computes live in the visitor's browser from the same closed
- * form as the published method. Nothing is a recording; test/hardness.test.mjs
- * holds the port to the Python reference.
+ * form as the published method. Nothing is a recording. The golden test against
+ * the Python reference is not in this repository; the precision test,
+ * test/hardness-precision.test.mjs, is.
  */
 
 import {

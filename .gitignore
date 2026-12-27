@@ -10,7 +10,7 @@
 !/scripts/
 !/scripts/**
 !/test/
-!/test/*.test.mjs
+!/test/hardness-precision.test.mjs
 !/.github/
 !/.github/**
 

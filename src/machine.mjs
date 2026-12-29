@@ -123,6 +123,12 @@ export function llmsTxt(profile, projects, origin) {
   return out.join('\n')
 }
 
+/** Experience dates are "YYYY" or "YYYY-MM"; the latter reads as "Oct 2026". */
+export const dateLabel = d => {
+  const [year, month] = d.split('-')
+  return month ? `${'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[month - 1]} ${year}` : year
+}
+
 /** Everything, concatenated. One request, whole corpus. */
 export function llmsFullTxt(profile, projects, pages, origin) {
   const out = [
@@ -244,7 +250,7 @@ export function cvMarkdown(profile, projects) {
   out.push('## Experience', '')
   for (const e of profile.experience) {
     const when = e.from === null ? 'Current'
-      : e.to === null ? `${e.from} — present` : (e.from === e.to ? e.from : `${e.from} — ${e.to}`)
+      : e.to === null ? `${dateLabel(e.from)} — present` : (e.from === e.to ? dateLabel(e.from) : `${dateLabel(e.from)} — ${dateLabel(e.to)}`)
     const org = e.url ? `[${e.org}](${e.url})` : e.org
     out.push(`### ${e.role} · ${org}`, '', `*${when}*`, '', e.desc, '')
   }

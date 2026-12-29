@@ -227,13 +227,17 @@ const workCard = w => `<article class="card">
       </article>`
 
 const timelineItem = e => {
-  const when = e.to === null
-    ? `${e.from} — now`
-    : (e.from === e.to ? e.from : `${e.from} — ${e.to}`)
+  // A current role may have no start date: show no date rather than invent one.
+  const when = e.from === null
+    ? 'Current'
+    : e.to === null
+      ? `${e.from} — now`
+      : (e.from === e.to ? e.from : `${e.from} — ${e.to}`)
+  const org = e.url ? `<a href="${esc(e.url)}" rel="noopener">${esc(e.org)}</a>` : esc(e.org)
   return `<li>
-        <p class="when"><time datetime="${esc(e.from)}">${esc(when)}</time></p>
+        <p class="when">${e.from === null ? esc(when) : `<time datetime="${esc(e.from)}">${esc(when)}</time>`}</p>
         <div>
-          <h3 class="role">${esc(e.role)} · <span class="org2">${esc(e.org)}</span></h3>
+          <h3 class="role">${esc(e.role)} · <span class="org2">${org}</span></h3>
           <p class="desc">${esc(e.desc)}</p>
         </div>
       </li>`

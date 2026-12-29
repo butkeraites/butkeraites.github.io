@@ -170,6 +170,7 @@ export function publicProfile(profile, projects, origin) {
     experience: profile.experience.map(e => ({
       role: e.role,
       organization: e.org,
+      url: e.url ?? null,
       from: e.from,
       to: e.to,
       current: e.to === null,
@@ -242,8 +243,10 @@ export function cvMarkdown(profile, projects) {
 
   out.push('## Experience', '')
   for (const e of profile.experience) {
-    const when = e.to === null ? `${e.from} — present` : (e.from === e.to ? e.from : `${e.from} — ${e.to}`)
-    out.push(`### ${e.role} · ${e.org}`, '', `*${when}*`, '', e.desc, '')
+    const when = e.from === null ? 'Current'
+      : e.to === null ? `${e.from} — present` : (e.from === e.to ? e.from : `${e.from} — ${e.to}`)
+    const org = e.url ? `[${e.org}](${e.url})` : e.org
+    out.push(`### ${e.role} · ${org}`, '', `*${when}*`, '', e.desc, '')
   }
 
   out.push('## Publications', '')

@@ -7,7 +7,7 @@
  * the demo shows — the canvas enhances it, it never replaces it.
  */
 
-import { personLd, publicationsLd, projectLd, breadcrumbLd, runtimeOf } from './machine.mjs'
+import { personLd, publicationsLd, projectLd, breadcrumbLd, runtimeOf, dateLabel } from './machine.mjs'
 
 const esc = s => String(s ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -231,8 +231,8 @@ const timelineItem = e => {
   const when = e.from === null
     ? 'Current'
     : e.to === null
-      ? `${e.from} — now`
-      : (e.from === e.to ? e.from : `${e.from} — ${e.to}`)
+      ? `${dateLabel(e.from)} — now`
+      : (e.from === e.to ? dateLabel(e.from) : `${dateLabel(e.from)} — ${dateLabel(e.to)}`)
   const org = e.url ? `<a href="${esc(e.url)}" rel="noopener">${esc(e.org)}</a>` : esc(e.org)
   return `<li>
         <p class="when">${e.from === null ? esc(when) : `<time datetime="${esc(e.from)}">${esc(when)}</time>`}</p>
